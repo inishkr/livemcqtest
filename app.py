@@ -1,46 +1,53 @@
 import streamlit as st
 import pandas as pd
-import time
 
-st.set_page_config(page_title="Live Class Quiz")
+# ... (rest of your sidebar code)
 
-# 1. TEACHER PANEL (Password protected or hidden)
-with st.sidebar:
-    st.header("Teacher Dashboard")
-    uploaded_file = st.file_uploader("Upload MCQ Excel", type=["xlsx"])
-    duration = st.number_input("Test Duration (minutes)", min_value=1, value=10)
-    if st.button("Start/Reset Test"):
-        st.session_state.start_time = time.time()
-        st.session_state.test_active = True
-
-# 2. STUDENT TEST AREA
-if uploaded_file and st.session_state.get('test_active'):
+if uploaded_file:
+    # Load the data
     df = pd.read_excel(uploaded_file)
-    user_answers = {}
     
-    st.title("Live MCQ Test")
+    # --- CLEANUP STEP: This prevents KeyErrors ---
+    # 1. Remove leading/trailing spaces from column names
+    df.columns = df.columns.str.strip()
     
-    # Simple Countdown
-    elapsed = time.time() - st.session_state.start_time
-    remaining = max(0, int(duration * 60 - elapsed))
-    st.metric("Time Remaining", f"{remaining // 60}:{remaining % 60:02d}")
-
-    if remaining > 0:
+    # 2. Check if the required columns exist
+    required_columns = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer']
+    missing_cols = [col for col in required_columns if col not in df.columns]
+    
+    if missing_cols:
+        st.error(f"Error: Missing columns in Excel: {missing_cols}")
+        st.info("Please ensure your Excel headers are: Question, Option A, Option B, Option C, Option D, Correct Answer")
+    else:
+        # If all columns exist, proceed with the quiz
+        st.success("Questions loaded successfully!")
+        
+        user_answers = {}
         for i, row in df.iterrows():
-            user_answers[i] = st.radio(f"Q{i+1}: {row['Question']}", 
-                                      [row['Option A'], row['Option B'], row['Option C'], row['Option D']], 
-                                      key=f"q{i}")
+            st.subheader(f"Question {i+1}")
+            # Use a list of options safely
+            options = [row['Option A'], row['Option B'], row['Option C'], row['Option D']]
+            
+            user_answers[i] = st.radio(
+                row['Question'], 
+                options, 
+                key=f"q{i}",
+                index=None # Starts with no option selected
+            )
         
         if st.button("Submit Test"):
-            # Calculate Marks
+            # Scoring logic...
             score = 0
             for i, row in df.iterrows():
-                # Logic to map Option Text back to A/B/C/D
-                mapping = {row['Option A']: 'A', row['Option B']: 'B', row['Option C']: 'C', row['Option D']: 'D'}
-                if mapping[user_answers[i]] == row['Correct Answer']:
+                # Map the text selected back to the Letter (A, B, C, or D)
+                mapping = {
+                    str(row['Option A']): 'A', 
+                    str(row['Option B']): 'B', 
+                    str(row['Option C']): 'C', 
+                    str(row['Option D']): 'D'
+                }
+                if mapping.get(str(user_answers[i])) == row['Correct Answer']:
                     score += 1
             
-            st.success(f"Test Submitted! Your Score: {score} / {len(df)}")
-            # (Optional) Save results to a Google Sheet or Database here
-    else:
-        st.error("Time is up!")
+            st.balloons()
+            st.metric("Your Total Score", f"{score} / {len(df)}")
